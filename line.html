@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LINE 記帳雞 - 三合一雲端整合版</title>
+    <!-- 引入 LINE LIFF SDK -->
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    <style>
+        :root {
+            --bg-expense: #F4CCCC;   /* 支出頁面背景：粉紅色 */
+            --bg-income: #E2EFDA;    /* 收入頁面背景：粉綠色 */
+            --bg-debt: #D9E1F2;      /* 負債頁面背景：粉藍色 */
+            --card-bg: #FFFDE7;      /* 中間卡片：溫和奶黃色 */
+            --btn-category: #FFE599;   /* 分類按鈕：鵝黃色 */
+            --btn-num-current: #F4CCCC; /* 動態數字鍵顏色 */
+            --btn-op: #FFF;          /* 運算功能鍵：純白 */
+            --btn-save: #8FAADC;      /* 儲存按鈕：質感藍 */
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-expense);
+            margin: 0;
+            padding: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            transition: background-color 0.3s ease;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 420px;
+            background-color: var(--card-bg);
+            border-radius: 20px;
+            padding: 18px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+        }
+
+        /* 頂部頁籤：改為三個 */
+        .tabs {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 12px;
+            font-size: 20px;
+            font-weight: bold;
+            border-bottom: 2px solid #E2C984;
+            padding-bottom: 6px;
+        }
+
+        .tab {
+            cursor: pointer;
+            color: #7F7F7F;
+            padding: 4px 16px;
+            position: relative;
+            transition: color 0.2s;
+        }
+
+        .tab.active.expense { color: #C00000; }
+        .tab.active.income { color: #375623; }
+        .tab.active.debt { color: #1F4E78; }
+
+        .tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: -8px;
+            left: 0;
+            right: 0;
+            height: 4px;
+            border-radius: 2px;
+        }
+        .tab.active.expense::after { background-color: #C00000; }
+        .tab.active.income::after { background-color: #375623; }
+        .tab.active.debt::after { background-color: #1F4E78; }
+
+        /* 統計加總看板區 */
+        .summary-dashboard {
+            background-color: #FFF;
+            border: 2px dashed #E2C984;
+            border-radius: 12px;
+            padding: 10px;
+            margin-bottom: 14px;
+            font-size: 14px;
+            color: #595959;
+        }
+        .summary-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+        .summary-row.total {
+            border-top: 1px solid #D9D9D9;
+            padding-top: 4px;
+            margin-top: 4px;
+            font-weight: bold;
+            font-size: 16px;
+            color: #000;
+        }
+
+        /* 日期與說明 */
+        .form-section {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 15px;
+            color: #404040;
+            margin-bottom: 12px;
+        }
+        .form-section input {
+            flex: 1;
+            border: 1px solid #E2C984;
+            background: #FFF;
+            border-radius: 10px;
+            padding: 6px 10px;
+            font-size: 15px;
+            outline: none;
+        }
+        .form-section input[type="date"] {
+            flex: none;
+            width: 150px;
+        }
+
+        /* 分類按鈕區塊 */
+        .categories-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-bottom: 12px;
+        }
+
+        .cat-btn {
+            background-color: var(--btn-category);
+            border: 1px solid #E2C984;
+            border-radius: 18px;
+            padding: 8px 2px;
+            font-size: 13px;
+            color: #333;
+            cursor: pointer;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .cat-btn.selected {
+            background-color: #FFC000;
+            border-color: #E2A600;
+            font-weight: bold;
+        }
+
+        /* 金額顯示欄 */
+        .amount-display {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #FFE599;
+            border: 2px solid #333; /* 還原圖片手繪粗邊框感 */
+            border-radius: 12px;
+            padding: 12px 16px;
+            font-size: 28px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 14px;
+        }
+
+        /* 計算機按鍵區 */
+        .calculator-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .calc-btn {
+            font-size: 22px;
+            font-weight: bold;
+            padding: 14px 0;
+            border: 2px solid #333; /* 粗邊框感 */
+            border-radius: 10px;
+            cursor: pointer;
+            background-color: var(--btn-num-current);
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 2px 0 #333;
+        }
+
+        .calc-btn:active {
+            transform: translateY(2px);
+            box-shadow: none;
+        }
+
+        .calc-btn.op { background-color: #B4C6E7; }
+        .calc-btn.equal { background-color: #9BC2E6; }
+        .calc-btn.ac { background-color: #FFF; }
+
+        .bottom-actions {
+            display: grid;
+            grid-template-columns: 3fr 1fr;
+            gap: 8px;
+        }
+
+        .save-btn {
+            background-color: var(--btn-save);
+            border: 2px solid #333;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 2px 0 #333;
+        }
+        .save-btn:active {
+            transform: translateY(2px);
+            box-shadow: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- 三個頁籤 -->
+    <div class="tabs">
+        <div class="tab active expense" id="tab-expense" onclick="switchTab('expense')">支出</div>
+        <div class="tab" id="tab-income" onclick="switchTab('income')">收入</div>
+        <div class="tab" id="tab-debt" onclick="switchTab('debt')">負債</div>
+    </div>
+
+    <!-- 即時加總動態看板 -->
+    <div class="summary-dashboard">
+        <div class="summary-row"><span>📈 本月總收入:</span><span id="sum-income">$0</span></div>
+        <div class="summary-row"><span>📉 本月總支出:</span><span id="sum-expense">$0</span></div>
+        <div class="summary-row"><span>⚠️ 未結總負債:</span><span id="sum-debt">$0</span></div>
+        <div class="summary-row total"><span>💰 預估淨資產:</span><span id="sum-net">$0</span></div>
+    </div>
+
+    <!-- 表單資料 -->
+    <div class="form-section">
+        <span>📅 日期：</span>
+        <input type="date" id="date-picker">
+    </div>
+    <div class="form-section">
+        <span>📝 說明：</span>
+        <input type="text" id="description" placeholder="備註說明（選填）">
+    </div>
+
+    <!-- 分類按鈕群 -->
+    <div class="categories-grid" id="categories-container">
+        <!-- JS 自動生成 -->
+    </div>
+
+    <!-- 金額顯示 -->
+    <div class="amount-display">
+        <span>$</span>
+        <span id="display-value">0</span>
+    </div>
+
+    <!-- 計算機鍵盤 -->
+    <div class="calculator-grid">
+        <button class="calc-btn" onclick="inputNum('7')">7</button>
+        <button class="calc-btn" onclick="inputNum('8')">8</button>
+        <button class="calc-btn" onclick="inputNum('9')">9</button>
+        <button class="calc-btn op" onclick="setOp('÷')">÷</button>
+
+        <button class="calc-btn" onclick="inputNum('4')">4</button>
+        <button class="calc-btn" onclick="inputNum('5')">5</button>
+        <button class="calc-btn" onclick="inputNum('6')">6</button>
+        <button class="calc-btn op" onclick="setOp('×')">×</button>
+
+        <button class="calc-btn" onclick="inputNum('1')">1</button>
+        <button class="calc-btn" onclick="inputNum('2')">2</button>
+        <button class="calc-btn" onclick="inputNum('3')">3</button>
+        <button class="calc-btn op" onclick="setOp('-')">-</button>
+
+        <button class="calc-btn" onclick="inputNum('0')">0</button>
+        <button class="calc-btn" onclick="inputNum('.')">.</button>
+        <button class="calc-btn equal" onclick="calculate()">=</button>
+        <button class="calc-btn op" onclick="setOp('+')">+</button>
+    </div>
+
+    <!-- 底部按鈕 -->
+    <div class="bottom-actions">
+        <button class="save-btn" id="btn-save" onclick="saveData()">儲存</button>
+        <button class="calc-btn ac" onclick="clearAll()">AC</button>
+    </div>
+</div>
+
+<script>
+    // ==========================================
+    // ⚠️ 填寫區 1：請貼上你的 Google 試算表部署 URL
+    // ==========================================
+    const GAS_URL = "請把你的Google_GAS網址貼在這邊";
+
+    // ==========================================
+    // ⚠️ 填寫區 2：你想怎麼加分類，直接在下面對應的 [ ] 裡面加字加逗號即可！
+    // ==========================================
+    const categoriesData = {
+        expense: ['飲食', '日常', '交通', '娛樂', '醫療', '房租', '手機費', '機車貸款', '其他'],
+        income: ['薪水', '獎金', '兼職', '投資', '零用錢', '共同基金', '其他'],
+        debt: ['信用卡', '朋友借貸', '期分付款', '就學貸款', '銀行貸款', '其他'] 
+    };
+
+    let currentType = 'expense';
+    let selectedCategory = '';
+    
+    // 計算機變數
+    let displayValue = '0';
+    let previousValue = '';
+    let currentOperator = null;
+    let shouldResetDisplay = false;
+
+    window.onload = function() {
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('date-picker').value = today;
+        
+        renderCategories();
+        fetchSummaryData(); // 即時載入加總資料
+        
+        // LINE LIFF 初始化
+        if (typeof liff !== 'undefined') {
+            liff.init({ liffId: "請把你的LINE_LIFF_ID貼在這邊" }) 
+                .then(() => { console.log("LIFF 載入成功"); })
+                .catch((err) => { console.error(err); });
+        }
+    };
+
+    // 切換頁籤邏輯 (變更顏色主題)
+    function switchTab(type) {
+        currentType = type;
+        selectedCategory = '';
+        
+        document.getElementById('tab-expense').className = 'tab' + (type === 'expense' ? ' active expense' : '');
+        document.getElementById('tab-income').className = 'tab' + (type === 'income' ? ' active income' : '');
+        document.getElementById('tab-debt').className = 'tab' + (type === 'debt' ? ' active debt' : '');
+        
+        // 切換主底色與鍵盤顏色
+        if(type === 'expense') {
+            document.body.style.backgroundColor = 'var(--bg-expense)';
+            document.documentElement.style.setProperty('--btn-num-current', '#F4CCCC');
+        } else if(type === 'income') {
+            document.body.style.backgroundColor = 'var(--bg-income)';
+            document.documentElement.style.setProperty('--btn-num-current', '#E2EFDA');
+        } else {
+            document.body.style.backgroundColor = 'var(--bg-debt)';
+            document.documentElement.style.setProperty('--btn-num-current', '#D9E1F2');
+        }
+        
+        renderCategories();
+        clearAll();
+    }
+
+    function renderCategories() {
+        const container = document.getElementById('categories-container');
+        container.innerHTML = '';
+        categoriesData[currentType].forEach(cat => {
+            const btn = document.createElement('button');
+            btn.className = 'cat-btn';
+            btn.textContent = cat;
+            btn.onclick = () => {
+                document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('selected'));
+                selectedCategory = cat;
+                btn.classList.add('selected');
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    /* 從 Google 試算表拉取即時加總數據 */
+    function fetchSummaryData() {
+        if (GAS_URL.includes("請把你的")) return;
+        fetch(`${GAS_URL}?action=getSummary`)
+        .then(res => res.json())
+        .then(data => {
+            document.getElementById('sum-income').textContent = `$${data.income}`;
+            document.getElementById('sum-expense').textContent = `$${data.expense}`;
+            document.getElementById('sum-debt').textContent = `$${data.debt}`;
+            document.getElementById('sum-net').textContent = `$${data.net}`;
+        }).catch(err => console.log("暫無試算表連線或加總資料"));
+    }
+
+    /* 計算機邏輯 */
+    function inputNum(num) {
+        if (displayValue === '0' && num !== '.' || shouldResetDisplay) {
+            displayValue = num;
+            shouldResetDisplay = false;
+        } else {
+            if (num === '.' && displayValue.includes('.')) return;
+            displayValue += num;
+        }
+        document.getElementById('display-value').textContent = displayValue;
+    }
+
+    function setOp(op) {
+        if (currentOperator !== null) calculate();
+        previousValue = displayValue;
+        currentOperator = op;
+        shouldResetDisplay = true;
+    }
+
+    function calculate() {
+        if (currentOperator === null || shouldResetDisplay) return;
+        let result = 0;
+        const prev = parseFloat(previousValue);
+        const current = parseFloat(displayValue);
+        switch (currentOperator) {
+            case '+': result = prev + current; break;
+            case '-': result = prev - current; break;
+            case '×': result = prev * current; break;
+            case '÷': result = current === 0 ? '錯誤' : prev / current; break;
+        }
+        displayValue = typeof result === 'number' ? parseFloat(result.toFixed(8)).toString() : result;
+        currentOperator = null;
+        document.getElementById('display-value').textContent = displayValue;
+    }
+
+    function clearAll() {
+        displayValue = '0'; previousValue = ''; currentOperator = null; shouldResetDisplay = false;
+        document.getElementById('display-value').textContent = displayValue;
+    }
+
+    /* 儲存按鈕處理 */
+    function saveData() {
+        const date = document.getElementById('date-picker').value;
+        const description = document.getElementById('description').value || '無說明';
+        let typeText = '支出';
+        if(currentType === 'income') typeText = '收入';
+        if(currentType === 'debt') typeText = '負債';
+        
+        if (!selectedCategory) { alert('請選擇一個分類！'); return; }
+        if (parseFloat(displayValue) <= 0 || displayValue === '錯誤') { alert('請輸入有效的金額！'); return; }
+
+        const saveBtn = document.getElementById('btn-save');
+        saveBtn.textContent = "儲存中...";
+        saveBtn.disabled = true;
+
+        const payload = { action: "appendRow", date: date, typeText: typeText, category: selectedCategory, description: description, amount: displayValue };
+
+        fetch(GAS_URL, { method: 'POST', body: JSON.stringify(payload) })
+        .then(res => res.json())
+        .then(resData => {
+            if (resData.status === 'success') {
+                const textMsg = `【記帳成功】\n類型：${typeText}\n分類：${selectedCategory}\n說明：${description}\n金額：$${displayValue}\n已成功記帳並更新雲端試算表！`;
+                if (typeof liff !== 'undefined' && liff.isInClient()) {
+                    liff.sendMessages([{ type: 'text', text: textMsg }]).then(() => { liff.closeWindow(); });
+                } else {
+                    alert(textMsg);
+                    clearAll();
+                    document.getElementById('description').value = '';
+                    saveBtn.textContent = "儲存"; saveBtn.disabled = false;
+                    fetchSummaryData(); // 重新整理加總看板
+                }
+            }
+        }).catch(err => {
+            alert('同步失敗，請檢查第一步的 Google 網址。');
+            saveBtn.textContent = "儲存"; saveBtn.disabled = false;
+        });
+    }
+</script>
+
+<!-- 
+===================================================================
+💡 為了支援「負債」頁面與「自動加總整合」，請把下面這段程式碼覆蓋到你的 Google Apps Script 裡！
+===================================================================
+function doGet(e) {
+  var action = e.parameter.action;
+  if (action === 'getSummary') {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheets()[0];
+    var data = sheet.getDataRange().getValues();
+    
+    var income = 0, expense = 0, debt = 0;
+    for (var i = 1; i < data.length; i++) {
+      var type = data[i][1]; // 類型欄位
+      var amount = Number(data[i][4]); // 金額欄位
+      if (type === '收入') income += amount;
+      if (type === '支出') expense += amount;
+      if (type === '負債') debt += amount;
+    }
+    var net = income - expense - debt;
+    
+    return ContentService.createTextOutput(JSON.stringify({
+      income: income, expense: expense, debt: debt, net: net
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  try {
+    var params = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheets()[0]; 
+    
+    sheet.appendRow([params.date, params.typeText, params.category, params.description, Number(params.amount)]);
+    return ContentService.createTextOutput(JSON.stringify({"status": "success"})).setMimeType(ContentService.MimeType.JSON);
+  } catch(error) {
+    return ContentService.createTextOutput(JSON.stringify({"status": "error", "message": error.toString()})).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+-->
+</body>
+</html>
